@@ -33,8 +33,4 @@ export const temporaryHours: {
   title: string;
   period: string;
   weekdays: string;
-} | null = {
-  title: 'Sommaröppet',
-  period: 'V. 28–31',
-  weekdays: '08:00–18:00',
-};
+} | null = null;
