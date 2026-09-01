@@ -93,9 +93,12 @@ async function fetchVercelAnalytics(since: string, until: string) {
     return res.json();
   }
 
+  // by-param skickas som ren dimensionssträng, inte JSON-array. Vercels API
+  // returnerar 400 med "should be equal to one of the allowed values" om vi
+  // wrappar i ["…"], även om typen dokumenteras som array.
   const aggBy = (dim: string) =>
     get(dim, '/v1/query/web-analytics/visits/aggregate', {
-      by: JSON.stringify([dim]),
+      by: dim,
       limit: '10',
     });
 
@@ -133,11 +136,11 @@ function fmt(n: unknown): string {
 }
 
 function buildHtml(label: string, data: Awaited<ReturnType<typeof fetchVercelAnalytics>>) {
+  // Tekniska errors loggas till Vercel — visa aldrig i kundmailet. Om NÅGON del
+  // saknas visar vi en mjuk fallback-rad istället för stacktrace.
   const errors = 'errors' in data && Array.isArray(data.errors) ? data.errors : [];
-  const errorBanner =
-    errors.length > 0
-      ? `<p style="background:#fff3cd;border:1px solid #ffeeba;padding:12px;border-radius:8px;color:#856404;font-size:13px">⚠️ Kunde inte hämta all data från Vercel Analytics (${errors.length} anrop misslyckades). ${errors.map((e) => `<br>· ${e}`).join('')}</p>`
-      : '';
+  const hasErrors = errors.length > 0;
+  if (hasErrors) console.warn('[monthly-report] partial analytics data:', errors);
 
   // Aggregate-svaren är arrays av { <dimension>: string, pageviews: number, visitors: number }.
   // dimField säger vilket fält som är namnet — resten är räknare.
@@ -198,8 +201,6 @@ function buildHtml(label: string, data: Awaited<ReturnType<typeof fetchVercelAna
         <h1 style="font-family:Georgia,serif;color:#2D6A3E;font-size:32px;margin:8px 0 4px">Lantmanna.nu</h1>
         <p style="font-size:18px;color:#666;margin:0 0 24px">Trafiksammanställning — ${label}</p>
 
-        ${errorBanner}
-
         <div style="display:flex;gap:16px;margin:24px 0;flex-wrap:wrap">
           <div style="flex:1;min-width:140px;background:#FAF7F0;padding:16px;border-radius:8px">
             <div style="font-size:12px;color:#888;text-transform:uppercase;letter-spacing:1px">Sidvisningar</div>
@@ -221,7 +222,11 @@ function buildHtml(label: string, data: Awaited<ReturnType<typeof fetchVercelAna
           Detta mail är autogenererat första vardagen varje månad och sammanställs från
           Vercel Web Analytics. Vill du se trafiken i realtid eller fördjupa dig i
           siffrorna — <a href="https://vercel.com/humanji/lantmanna/analytics" style="color:#2D6A3E">öppna Vercel-dashboarden</a>
-          (kräver inbjudan från Jesper).
+          (kräver inbjudan från Jesper).${
+            hasErrors
+              ? ' Vissa detaljlistor kunde inte hämtas den här månaden — dashboarden har alltid fullständiga siffror.'
+              : ''
+          }
         </p>
         <p style="font-size:12px;color:#aaa;margin-top:16px">
           Fjärås Lantmanna · <a href="https://lantmanna.nu" style="color:#2D6A3E">lantmanna.nu</a>
