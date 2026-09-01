@@ -58,36 +58,71 @@ function previousMonthRange() {
 // Eftersom Vercels API kan ändras hanterar vi failures gracefully så cron
 // inte kraschar — istället mailar vi att data inte gick att hämta.
 
-async function fetchVercelAnalytics(from: string, to: string) {
+// Vercel Web Analytics REST API v1:
+//   https://vercel.com/docs/rest-api/web-analytics
+// Total: GET /v1/query/web-analytics/visits/count → { data: { pageviews, visitors } }
+// Grupperat: GET /v1/query/web-analytics/visits/aggregate?by=["<dim>"] →
+//            { data: [ { <dim>, pageviews, visitors }, ... ] }
+// Datumfält heter `since`/`until` (inte from/to). `by` är JSON-array i query.
+async function fetchVercelAnalytics(since: string, until: string) {
   const token = process.env.VERCEL_API_TOKEN;
   if (!token || !VERCEL_PROJECT_ID) {
-    return { error: 'Saknar VERCEL_API_TOKEN eller VERCEL_PROJECT_ID' };
+    return { errors: ['Saknar VERCEL_API_TOKEN eller VERCEL_PROJECT_ID'] };
   }
 
-  const teamQuery = VERCEL_TEAM_ID ? `&teamId=${VERCEL_TEAM_ID}` : '';
-  const params = `projectId=${VERCEL_PROJECT_ID}${teamQuery}&from=${from}&to=${to}`;
+  const buildUrl = (path: string, extra: Record<string, string> = {}) => {
+    const url = new URL(`https://api.vercel.com${path}`);
+    url.searchParams.set('projectId', VERCEL_PROJECT_ID!);
+    if (VERCEL_TEAM_ID) url.searchParams.set('teamId', VERCEL_TEAM_ID);
+    url.searchParams.set('since', since);
+    url.searchParams.set('until', until);
+    for (const [k, v] of Object.entries(extra)) url.searchParams.set(k, v);
+    return url.toString();
+  };
 
-  async function get(path: string) {
-    const res = await fetch(`https://api.vercel.com${path}?${params}`, {
+  async function get(label: string, path: string, extra: Record<string, string> = {}) {
+    const url = buildUrl(path, extra);
+    const res = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
     });
-    if (!res.ok) throw new Error(`${path} → ${res.status}`);
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`${label} ${res.status}: ${body.slice(0, 200)}`);
+    }
     return res.json();
   }
 
-  try {
-    const [overview, pages, referrers, devices, countries] = await Promise.all([
-      get('/v1/web/insights/stats'),
-      get('/v1/web/insights/top-pages'),
-      get('/v1/web/insights/top-referrers'),
-      get('/v1/web/insights/devices'),
-      get('/v1/web/insights/countries'),
-    ]);
-    return { overview, pages, referrers, devices, countries };
-  } catch (err) {
-    return { error: err instanceof Error ? err.message : 'okänt fel' };
-  }
+  const aggBy = (dim: string) =>
+    get(dim, '/v1/query/web-analytics/visits/aggregate', {
+      by: JSON.stringify([dim]),
+      limit: '10',
+    });
+
+  const results = await Promise.allSettled([
+    get('total', '/v1/query/web-analytics/visits/count'),
+    aggBy('requestPath'),
+    aggBy('referrerHostname'),
+    aggBy('deviceType'),
+    aggBy('country'),
+  ]);
+
+  const [overviewRes, pagesRes, referrersRes, devicesRes, countriesRes] = results;
+  const errors: string[] = results
+    .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+    .map((r) => (r.reason instanceof Error ? r.reason.message : String(r.reason)));
+
+  const pick = (r: PromiseSettledResult<unknown>) =>
+    r.status === 'fulfilled' ? (r.value as { data?: unknown })?.data : undefined;
+
+  return {
+    overview: pick(overviewRes) as { pageviews?: number; visitors?: number } | undefined,
+    pages: pick(pagesRes) as Array<Record<string, unknown>> | undefined,
+    referrers: pick(referrersRes) as Array<Record<string, unknown>> | undefined,
+    devices: pick(devicesRes) as Array<Record<string, unknown>> | undefined,
+    countries: pick(countriesRes) as Array<Record<string, unknown>> | undefined,
+    errors,
+  };
 }
 
 // ─── Email template ────────────────────────────────────────────────────────
@@ -98,32 +133,38 @@ function fmt(n: unknown): string {
 }
 
 function buildHtml(label: string, data: Awaited<ReturnType<typeof fetchVercelAnalytics>>) {
+  const errors = 'errors' in data && Array.isArray(data.errors) ? data.errors : [];
   const errorBanner =
-    'error' in data && data.error
-      ? `<p style="background:#fff3cd;border:1px solid #ffeeba;padding:12px;border-radius:8px;color:#856404">⚠️ Kunde inte hämta full data från Vercel Analytics: ${data.error}. Logga in på Vercel-dashboarden för fullständiga siffror.</p>`
+    errors.length > 0
+      ? `<p style="background:#fff3cd;border:1px solid #ffeeba;padding:12px;border-radius:8px;color:#856404;font-size:13px">⚠️ Kunde inte hämta all data från Vercel Analytics (${errors.length} anrop misslyckades). ${errors.map((e) => `<br>· ${e}`).join('')}</p>`
       : '';
 
-  // Förenklad rendering — Vercel Analytics-API:et returnerar olika strukturer
-  // beroende på endpoint, så vi extraherar konservativt.
-  const rows = (arr: unknown): Array<{ key: string; value: number }> => {
+  // Aggregate-svaren är arrays av { <dimension>: string, pageviews: number, visitors: number }.
+  // dimField säger vilket fält som är namnet — resten är räknare.
+  const rows = (arr: unknown, dimField: string): Array<{ key: string; value: number }> => {
     if (!Array.isArray(arr)) return [];
     return arr
-      .map((r) => ({
-        key: String((r as { key?: string; name?: string; path?: string }).key ?? (r as Record<string, string>).name ?? (r as Record<string, string>).path ?? ''),
-        value: Number((r as { count?: number; visitors?: number; views?: number }).count ?? (r as Record<string, number>).visitors ?? (r as Record<string, number>).views ?? 0),
-      }))
-      .filter((r) => r.key)
+      .map((r) => {
+        const rec = r as Record<string, unknown>;
+        const key = String(rec[dimField] ?? '');
+        const value = Number(rec.pageviews ?? rec.visitors ?? 0);
+        return { key, value };
+      })
+      .filter((r) => r.key && r.key !== 'null' && r.key !== 'undefined')
+      .sort((a, b) => b.value - a.value)
       .slice(0, 10);
   };
 
-  const overview = !('error' in data) ? (data.overview as Record<string, number>) : {};
-  const views = overview?.totalViews ?? overview?.pageviews ?? 0;
-  const visitors = overview?.totalVisitors ?? overview?.visitors ?? 0;
+  const overview = ('overview' in data ? data.overview : undefined) as
+    | { pageviews?: number; visitors?: number }
+    | undefined;
+  const views = overview?.pageviews ?? 0;
+  const visitors = overview?.visitors ?? 0;
 
-  const topPages = !('error' in data) ? rows(data.pages) : [];
-  const topReferrers = !('error' in data) ? rows(data.referrers) : [];
-  const topDevices = !('error' in data) ? rows(data.devices) : [];
-  const topCountries = !('error' in data) ? rows(data.countries) : [];
+  const topPages = 'pages' in data ? rows(data.pages, 'requestPath') : [];
+  const topReferrers = 'referrers' in data ? rows(data.referrers, 'referrerHostname') : [];
+  const topDevices = 'devices' in data ? rows(data.devices, 'deviceType') : [];
+  const topCountries = 'countries' in data ? rows(data.countries, 'country') : [];
 
   const renderList = (
     title: string,
@@ -179,7 +220,8 @@ function buildHtml(label: string, data: Awaited<ReturnType<typeof fetchVercelAna
         <p style="font-size:12px;color:#888;line-height:1.6">
           Detta mail är autogenererat första vardagen varje månad och sammanställs från
           Vercel Web Analytics. Vill du se trafiken i realtid eller fördjupa dig i
-          siffrorna — säg till Jesper så ger han åtkomst till dashboarden.
+          siffrorna — <a href="https://vercel.com/humanji/lantmanna/analytics" style="color:#2D6A3E">öppna Vercel-dashboarden</a>
+          (kräver inbjudan från Jesper).
         </p>
         <p style="font-size:12px;color:#aaa;margin-top:16px">
           Fjärås Lantmanna · <a href="https://lantmanna.nu" style="color:#2D6A3E">lantmanna.nu</a>
