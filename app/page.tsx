@@ -6,7 +6,7 @@ import ServicesGrid from '@/components/ServicesGrid';
 // import BrandsMarquee from '@/components/BrandsMarquee'; // tillfälligt dold — komponent kvar för senare
 import JordsackSection from '@/components/JordsackSection';
 import FacebookFeed from '@/components/FacebookFeed';
-import { openingHours, temporaryHours } from '@/lib/openingHours';
+import { openingHours, temporaryHours, workshopHours } from '@/lib/openingHours';
 
 export const metadata: Metadata = {
   title: 'Lanthandel i Fjärås sedan 1925 — Fjärås Lantmanna',
@@ -162,7 +162,10 @@ export default function HomePage() {
                 </dl>
               </div>
             )}
-            <dl className="mt-4 space-y-2 text-sm">
+            <p className="mt-4 text-xs font-semibold uppercase tracking-widest text-foreground/50">
+              Butik
+            </p>
+            <dl className="mt-2 space-y-2 text-sm">
               <div className="flex justify-between gap-6 border-b border-border/60 pb-2">
                 <dt>Måndag–Fredag</dt>
                 <dd className="font-medium">{openingHours.mondayToFriday}</dd>
@@ -174,6 +177,15 @@ export default function HomePage() {
               <div className="flex justify-between gap-6">
                 <dt>Söndag</dt>
                 <dd className="font-medium">{openingHours.sunday}</dd>
+              </div>
+            </dl>
+            <p className="mt-5 text-xs font-semibold uppercase tracking-widest text-foreground/50">
+              Verkstad
+            </p>
+            <dl className="mt-2 space-y-2 text-sm">
+              <div className="flex justify-between gap-6">
+                <dt>Måndag–Fredag</dt>
+                <dd className="font-medium">{workshopHours.mondayToFriday}</dd>
               </div>
             </dl>
           </div>

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { MapPin, Phone, Mail, Clock, Wrench } from 'lucide-react';
 import ContactMap from '@/components/ContactMap';
-import { openingHours, temporaryHours } from '@/lib/openingHours';
+import { openingHours, temporaryHours, workshopHours } from '@/lib/openingHours';
 
 export const metadata: Metadata = {
   title: 'Kontakt & hitta hit — Fjärås Lantmannaväg 11',
@@ -76,7 +76,10 @@ export default function KontaktPage() {
                 </dl>
               </div>
             )}
-            <dl className="mt-3 space-y-1.5 text-foreground/85">
+            <p className="mt-3 text-xs font-semibold uppercase tracking-widest text-foreground/50">
+              Butik
+            </p>
+            <dl className="mt-1.5 space-y-1.5 text-foreground/85">
               <div className="flex justify-between border-b border-border/60 pb-1.5">
                 <dt>Måndag–Fredag</dt>
                 <dd className="font-medium">{openingHours.mondayToFriday}</dd>
@@ -88,6 +91,15 @@ export default function KontaktPage() {
               <div className="flex justify-between">
                 <dt>Söndag</dt>
                 <dd className="font-medium">{openingHours.sunday}</dd>
+              </div>
+            </dl>
+            <p className="mt-4 text-xs font-semibold uppercase tracking-widest text-foreground/50">
+              Verkstad
+            </p>
+            <dl className="mt-1.5 space-y-1.5 text-foreground/85">
+              <div className="flex justify-between">
+                <dt>Måndag–Fredag</dt>
+                <dd className="font-medium">{workshopHours.mondayToFriday}</dd>
               </div>
             </dl>
           </section>
