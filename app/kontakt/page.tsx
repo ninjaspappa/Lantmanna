@@ -49,31 +49,35 @@ export default function KontaktPage() {
       <div className="container grid gap-12 py-16 md:grid-cols-2 md:py-20">
         <div className="space-y-8">
           {/* Öppettider — högst upp */}
-          <section>
+          <section id="oppettider" className="scroll-mt-24">
             <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-primary">
               <Clock className="h-5 w-5" aria-hidden />
               Öppettider
             </h2>
             {temporaryHours && (
-              <div className="mt-3 rounded-xl border border-sunny/50 bg-sunny/15 px-4 py-3">
-                <p className="flex items-center gap-2 text-sm font-semibold text-sunny-foreground">
-                  <span aria-hidden>☀️</span>
+              <div
+                className="mt-3 rounded-xl border-2 border-red-700/70 bg-red-700 px-4 py-4 text-white shadow-md"
+                role="note"
+                aria-label="Avvikande öppettider"
+              >
+                <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide">
+                  <span aria-hidden>🎄</span>
                   {temporaryHours.title} — {temporaryHours.period}
                 </p>
-                <dl className="mt-2 space-y-1 text-sm text-foreground/80">
-                  <div className="flex justify-between gap-6">
-                    <dt>Vardagar</dt>
-                    <dd className="font-medium">{temporaryHours.weekdays}</dd>
-                  </div>
-                  <div className="flex justify-between gap-6">
-                    <dt>Lördag</dt>
-                    <dd className="font-medium">{openingHours.saturday}</dd>
-                  </div>
-                  <div className="flex justify-between gap-6">
-                    <dt>Söndag</dt>
-                    <dd className="font-medium">{openingHours.sunday}</dd>
-                  </div>
+                <dl className="mt-3 space-y-1.5 text-sm">
+                  {temporaryHours.days.map((d) => (
+                    <div
+                      key={d.label}
+                      className="flex justify-between gap-6 border-b border-white/15 pb-1.5 last:border-b-0 last:pb-0"
+                    >
+                      <dt>{d.label}</dt>
+                      <dd className="text-right font-semibold">{d.hours}</dd>
+                    </div>
+                  ))}
                 </dl>
+                {temporaryHours.note && (
+                  <p className="mt-3 text-xs text-white/80">{temporaryHours.note}</p>
+                )}
               </div>
             )}
             <p className="mt-3 text-xs font-semibold uppercase tracking-widest text-foreground/50">

@@ -33,9 +33,29 @@ export const closedSpecialDays = [
   'Nyårsafton',
 ] as const;
 
-// Tillfälliga öppettider — sätt till null när kampanjen är över.
+// Tillfälliga öppettider — kampanjer, helgperioder eller andra avvikelser.
+// Sätt till null när perioden är över.
+export type SpecialDay = {
+  label: string; // t.ex. "Julafton" eller "Tisdag 29/12"
+  hours: string; // "stängt", "10–15", "jouröppet från kl. 9" osv.
+};
+
 export const temporaryHours: {
   title: string;
   period: string;
-  weekdays: string;
-} | null = null;
+  days: SpecialDay[];
+  note?: string;
+} | null = {
+  title: 'Jul & nyår 2026/2027',
+  period: 'Avvikande öppettider',
+  days: [
+    { label: 'Julafton (tors 24/12)', hours: 'Stängt' },
+    { label: 'Juldagen (fre 25/12)', hours: 'Stängt' },
+    { label: 'Annandag jul (lör 26/12)', hours: 'Stängt' },
+    { label: 'Tisdag 29/12', hours: 'Inventering från kl. 9 — jouröppet' },
+    { label: 'Nyårsafton (tors 31/12)', hours: 'Stängt' },
+    { label: 'Nyårsdagen (fre 1/1)', hours: 'Stängt' },
+    { label: 'Trettondedag jul (ons 6/1)', hours: '10:00–15:00' },
+  ],
+  note: 'Övriga dagar — ordinarie öppettider.',
+};

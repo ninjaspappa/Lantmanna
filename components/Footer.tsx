@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { Facebook, Instagram } from 'lucide-react';
-import { openingHours, workshopHours } from '@/lib/openingHours';
+import { openingHours, workshopHours, temporaryHours } from '@/lib/openingHours';
 
 export default function Footer() {
   const year = new Date().getFullYear();
@@ -70,6 +70,19 @@ export default function Footer() {
           <ul className="mt-1 space-y-0.5 text-sm leading-tight text-primary-foreground/80">
             <li>Mån–Fre: {workshopHours.mondayToFriday}</li>
           </ul>
+          {temporaryHours && (
+            <Link
+              href="/kontakt#oppettider"
+              className="mt-4 flex items-start gap-2 rounded-lg border border-red-400/60 bg-red-700 px-3 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-red-800"
+              aria-label={`${temporaryHours.title} — se avvikande öppettider`}
+            >
+              <span aria-hidden>🎄</span>
+              <span>
+                <span className="font-semibold">{temporaryHours.title}:</span>{' '}
+                avvikande öppettider — se detaljer
+              </span>
+            </Link>
+          )}
         </div>
 
         <div>
